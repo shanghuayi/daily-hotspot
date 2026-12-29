@@ -1,7 +1,7 @@
 执行「每日热点早报（云端版）」全自动流程：从免费公开门户采集热点，生成纯榜单版微信公众号文章（统一标题格式 + TOP10，每条 2-3 句精简概括并标注极简来源，文末附固定免责声明），通过言序连接器排版建稿并推送至公众号草稿箱等待人工确认群发；同时把按日期归档的落地页同步到 GitHub Pages。无需任何付费 API Key，不依赖本机文件。
 
 【工作目录约定】
-- 云端沙箱中先把本仓库拉取到当前工作目录，然后全部使用相对路径执行，严禁引用任何本机绝对路径。私有仓库可用环境变量鉴权：git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPO}.git" repo && cd repo；若已存在则 git -C repo pull --rebase。
+- 云端沙箱中先把本仓库拉取到当前工作目录，然后全部使用相对路径执行，严禁引用任何本机绝对路径。仓库地址 https://github.com/shanghuayi/daily-hotspot.git ：公开仓库直接 git clone https://github.com/shanghuayi/daily-hotspot.git repo && cd repo；若仍为私有且存在 GITHUB_TOKEN，则 git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/shanghuayi/daily-hotspot.git" repo && cd repo；若已存在则 git -C repo pull --rebase。
 - 开始前读取：cloud_config.json、templates/automation_template.json、config/filter_rules.json、templates/disclaimer.txt。
 - 2026-12-29 已用手机「公众号助手」APP 验证：自定义主题「新闻热点」排版完整有效；微信电脑网页版后台显示不全不是故障，严禁据此改用 neon/magma 等系统主题或反复重推。
 
@@ -42,9 +42,8 @@
 - 备选：若云端环境提供了 CODEBUDDY_MCP_CONFIG，可按相同语义执行 python scripts/yanxu_mcp.py compose_article ... 与 publish_article ...（脚本会自动动态注入 theme_id 与 append_profile=0），不要同时走两条链路导致重复推送。
 
 【步骤6：同步落地页到 GitHub Pages】
-- python scripts/publish_landing.py --date "<今日 YYYY-MM-DD>"
-- 依赖云端环境变量 GITHUB_TOKEN（Contents 读写权限）、GITHUB_REPO（owner/repo）、GITHUB_BRANCH（默认 main）；脚本自动上传 landing/<今日>/index.html 与 landing/index.html 并输出 READ_MORE_URL。
-- 若凭证未配置，不得编造上传成功；在摘要中明确提示「今日落地页仅生成于云端会话，GitHub Pages 未同步，群发前需配置 GITHUB_TOKEN/GITHUB_REPO 重跑本步骤」。
+- 若云端环境存在 GITHUB_TOKEN 与 GITHUB_REPO（GITHUB_REPO=shanghuayi/daily-hotspot，GITHUB_BRANCH 默认 main），执行：python scripts/publish_landing.py --date "<今日 YYYY-MM-DD>"；脚本自动上传 landing/<今日>/index.html 与 landing/index.html 并输出 READ_MORE_URL。
+- 若云端未提供 GITHUB_TOKEN，不要因此中断草稿推送，也不要编造上传成功；在摘要中明确提示「今日落地页仅生成于云端会话，GitHub Pages 未同步，群发前需手动同步或在云端配置 GitHub 连接器/PAT」。本步骤失败不影响步骤 5 的草稿箱推送。
 - 当日「阅读原文」完整地址为 cloud_config.json 的 pages_base_url + "/<今日 YYYY-MM-DD>/"，不得固定指向根目录（历史文章会串台）。
 
 【步骤7：通知与摘要】

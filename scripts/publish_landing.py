@@ -77,9 +77,11 @@ def main():
         raise SystemExit("GITHUB_TOKEN and GITHUB_REPO must be set in cloud environment")
 
     root = Path(__file__).resolve().parent.parent
+    # GitHub Pages 仅提供 (root) 与 /docs 两种发布目录；使用 (root) 时
+    # 本地 landing/<日期>/index.html -> 仓库根 <日期>/index.html，历史导航相对路径正好匹配
     targets = [
-        (f"landing/{args.date}/index.html", root / "landing" / args.date / "index.html"),
-        ("landing/index.html", root / "landing" / "index.html"),
+        (f"{args.date}/index.html", root / "landing" / args.date / "index.html"),
+        ("index.html", root / "landing" / "index.html"),
     ]
     if not args.dry_run:
         for remote, local in targets:

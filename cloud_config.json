@@ -1,8 +1,8 @@
 {
   "version": "2.0-cloud",
   "pages_base_url": "https://shanghuayi.github.io/daily-hotspot",
-  "pages_source_folder": "/landing",
-  "pages_note": "在 GitHub 仓库 Settings > Pages > Build and deployment 中将 Source 设为 Deploy from a branch，Branch 选 main、folder 选 /landing；保存后当日阅读原文为 pages_base_url/<YYYY-MM-DD>/",
+  "pages_source_folder": "/(root)",
+  "pages_note": "在 GitHub 仓库 Settings > Pages > Build and deployment 中将 Source 设为 Deploy from a branch，Branch 选 main、folder 选 /(root)；publish_landing.py 把 landing/<日期>/index.html 与 landing/index.html 上传至仓库根 <日期>/index.html 与 index.html；保存后当日阅读原文为 pages_base_url/<YYYY-MM-DD>/",
   "pages_private_repo_note": "GitHub 官方限制：Free 账户的私有仓库不支持 GitHub Pages（仅 Pro/Team/Enterprise 支持私有仓库 Pages）。本仓库含代码与模板、无任何密钥，落地页本身也是公开新闻索引，建议改为 Public 以同时启用 Pages 并允许云端免 token 拉取代码。",
   "read_more_pattern": "{pages_base_url}/{YYYY-MM-DD}/",
   "github_env": {

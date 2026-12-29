@@ -1,0 +1,24 @@
+{
+  "version": "2.0-cloud",
+  "pages_base_url": "https://shanghuayi.github.io/daily-hotspot",
+  "pages_source_folder": "/landing",
+  "pages_note": "在 GitHub 仓库 Settings > Pages > Build and deployment 中将 Source 设为 Deploy from a branch，Branch 选 main、folder 选 /landing；保存后当日阅读原文为 pages_base_url/<YYYY-MM-DD>/",
+  "read_more_pattern": "{pages_base_url}/{YYYY-MM-DD}/",
+  "github_env": {
+    "GITHUB_TOKEN": "云端任务环境变量：GitHub Personal Access Token（仅需 Contents 读写权限，严禁写入仓库文件）",
+    "GITHUB_REPO": "云端任务环境变量：owner/repo，当前固定为 shanghuayi/daily-hotspot",
+    "GITHUB_BRANCH": "云端任务环境变量：默认 main"
+  },
+  "yanxu": {
+    "account_name": "IT实战",
+    "account_id": "4020261229925812069553731584",
+    "connector": "yanxu",
+    "theme_policy": "云端任务直接调用言序连接器工具；publish_article 的 theme_id 动态取自 list_wechat_accounts 返回的 default_theme_id，严禁硬编码系统主题",
+    "append_profile": 0,
+    "publish_mode": "仅推送公众号草稿箱，严禁群发"
+  },
+  "template": {
+    "disclaimer_file": "templates/disclaimer.txt",
+    "automation_template": "templates/automation_template.json"
+  }
+}

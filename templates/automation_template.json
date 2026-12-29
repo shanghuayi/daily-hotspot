@@ -1,0 +1,41 @@
+{
+  "version": "2.0",
+  "name": "每日热点早报（全网TOP10→公众号草稿箱）",
+  "verified_at": "2026-12-29",
+  "verified_by": "手机「公众号助手」APP 草稿箱预览：自定义主题「新闻热点」与系统主题「霓虹脉冲」两版草稿均显示完整排版格式",
+  "conclusion": "排版格式未丢失；微信电脑网页版后台对复杂排版显示不全，不是主题或脚本故障。后续自动化继续使用公众号绑定的自定义默认主题，禁止改用系统主题覆盖。",
+  "title_format": "{YYYY年M月D日}全网Top10新闻热点",
+  "article_structure": {
+    "heading_count": 10,
+    "summary_per_item": "2-3句、约60-120字客观概括，末尾由脚本追加极简来源（新浪/网易/百度/头条）",
+    "abstract": "",
+    "lead_blocks": 0,
+    "long_urls_in_body": 0,
+    "disclaimer_file": "templates/disclaimer.txt",
+    "disclaimer_text": "免责声明：本文整理自公开报道，仅作资讯速览，如有侵权请联系删除。",
+    "disclaimer_block_type": "paragraph",
+    "disclaimer_position": "第10条之后、END之前"
+  },
+  "yanxu": {
+    "account_name": "IT实战",
+    "account_id": "4020261229925812069553731584",
+    "theme_policy": "publish_args.json 不硬编码 theme_id；yanxu_mcp.py 每次 publish_article 时动态调用 list_wechat_accounts 读取该账号当前 default_theme_id 并显式传入 theme_id",
+    "current_default_theme_name": "新闻热点",
+    "current_default_theme_id": "6020261229925819698959153152",
+    "append_profile": 0,
+    "append_profile_note": "彻底关闭文章末尾公众号名片/挂件推荐，MCP 返回 profile_appended=false；主题自带的开头/结尾挂件需在言序样式面板中删除并重存主题",
+    "publish_mode": "仅推送公众号草稿箱，严禁直接群发",
+    "preview_channel": "手机「公众号助手」APP（不作为判断依据的是微信电脑网页版后台）"
+  },
+  "landing": {
+    "archive_dir": "daily_hotspot/landing/<YYYY-MM-DD>/index.html",
+    "online_entry": "https://daily-hotspot-links.app.workbuddy.host/?sharecode=AYLJZ624KC",
+    "daily_read_more": "https://daily-hotspot-links.app.workbuddy.host/<YYYY-MM-DD>/?sharecode=AYLJZ624KC",
+    "deploy_rule": "重新部署会覆盖线上内容，须用户当次明确同意，不得擅自部署"
+  },
+  "schedule": {
+    "automation_id": "aac18441-c00b-4f04-8c24-cbd20b5cf383",
+    "rrule": "FREQ=DAILY;BYHOUR=13;BYMINUTE=0",
+    "timezone": "Asia/Shanghai"
+  }
+}

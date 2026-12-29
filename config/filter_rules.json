@@ -1,0 +1,87 @@
+{
+  "version": "1.0",
+  "data_source": "免费公开门户热榜采集器 (fetch_free_hotspots.py，无需 API Key)",
+  "sources": [
+    {"name": "新浪", "url": "https://top.news.sina.com.cn/ws/GetTopDataList.php", "window": "指定日期全天点击排行（带 top_num 浏览量）", "scale_to": 8000000},
+    {"name": "网易", "url": "https://news.163.com/rank/", "window": "24小时点击排行（带点击数）", "scale_to": 8000000},
+    {"name": "百度", "url": "https://top.baidu.com/board?tab=realtime", "window": "实时热搜榜（带 hotScore 与 desc）", "scale_to": 10000000},
+    {"name": "头条", "url": "https://www.toutiao.com/hot-event/hot-board/?origin=toutiao_pc", "window": "实时热榜（带 HotValue）", "scale_to": 10000000}
+  ],
+  "data_window": {
+    "mode": "previous_day_primary",
+    "start": "昨日 00:00:00",
+    "end": "今日 00:00:00",
+    "note": "新浪按日榜精确覆盖昨日全天；网易近24小时点击榜、百度与头条实时热榜为今晨抓取时的近24小时/实时热度，三者合并反映昨日至今晨的全网热点"
+  },
+  "platforms": ["新浪", "网易", "百度", "头条"],
+  "top_n": 10,
+  "filter": {
+    "policy": "严格剔除娱乐八卦类",
+    "exclude_categories": [
+      "明星狗仔与私生活爆料",
+      "绯闻恋情、分手、复合、官宣恋情",
+      "塌房、出轨、离婚纠纷",
+      "饭圈争议、粉丝互撕、撕番位",
+      "综艺八卦、真人秀话题、恋综",
+      "明星造型、生图、路透、红毯、代言营销"
+    ],
+    "hard_exclude_keywords": [
+      "狗仔", "绯闻", "恋情曝光", "疑似恋情", "官宣恋情", "分手", "复合",
+      "塌房", "出轨", "私生饭", "饭圈", "撕番", "粉丝互撕", "爆料", "瓜",
+      "路透", "生图", "红毯", "撒糖", "磕糖", "恋综", "热恋", "疑似分手"
+    ],
+    "context_review_keywords": [
+      "明星", "艺人", "演员", "歌手", "偶像", "综艺", "演唱会", "票房", "剧组", "新剧", "代言"
+    ],
+    "context_review_note": "含语境复核词的条目需由智能体判断：若属正面文化/公益/政策/国际交流事件可保留，纯娱乐八卦一律剔除",
+    "keep_categories": [
+      "时政与政策", "财经与产业", "社会民生", "科技与AI", "国际局势",
+      "教育", "医疗健康", "体育赛事", "公共安全", "文化政策与正向文化事件"
+    ]
+  },
+  "ranking": {
+    "merge": "跨平台同一事件归并为一条；不同表述但同一主体/事件核心/时间连续性的条目合并，热度按覆盖平台数叠加",
+    "normalization": "各源原始热度在采集时按源内榜首归一化：新浪/网易→800万，百度/头条→1000万，消除量纲差异",
+    "sort": "按归并后的综合热度 maxHotScore 降序排列，严格递减；跨平台事件可适度加成以体现全网覆盖",
+    "hot_score_format": "maxHotScore // 10000 取整后拼接『万』，如 938万",
+    "duration_format": "topOfTheDayTime 为 0 显示『刚上热搜』，否则显示『{N}h』",
+    "prediction_emoji": {
+      "gte_1000w": "🔥🔥🔥",
+      "500w_to_999w": "🔥🔥",
+      "100w_to_499w": "🔥",
+      "lt_100w": "📉"
+    }
+  },
+  "template": {
+    "style": "纯榜单版",
+    "title_format": "{YYYY年M月D日}全网Top10新闻热点",
+    "title_date": "执行当日（北京时间）",
+    "fields": ["rank", "title", "summary", "url"],
+    "excluded_from_article": ["长URL", "原文链接字样", "导读", "导语", "摘要卡片", "栏目名", "日期副标题", "统计窗口", "覆盖平台", "最高热度", "综合热度", "热度数字", "趋势标记", "平台标签", "核心速读标签", "写在最后", "互动引导", "来源说明"],
+    "minimal_source": "每条概括末尾标注极简来源，如（新浪）（网易）（百度）（头条），由 build_yanxu_payload.py 自动追加",
+    "disclaimer_file": "templates/disclaimer.txt",
+    "disclaimer": "免责声明：本文整理自公开报道，仅作资讯速览，如有侵权请联系删除。",
+    "note": "热度仅用于内部排序，不写入文章；公众号正文不出现长链接，全部 10 条原文跳转由「阅读原文」指向按日期归档的落地页承载；言序载荷 abstract 必须为空、blocks 不含 lead，避免主题把摘要渲染成第一条标题前的「导读」卡片；免责声明以 templates/disclaimer.txt 为固定模板唯一来源，作为末尾独立段落（非 heading），位于第 10 条之后、END 之前"
+  },
+  "publish": {
+    "mode": "draft_then_notify",
+    "channel": "言序 MCP（yanxu）→ compose_article → publish_article，仅进草稿箱，严禁群发",
+    "yanxu_abstract": "",
+    "account_id": "4020261229925812069553731584",
+    "account_name": "IT实战",
+    "theme_id": "",
+    "theme_policy": "yanxu_mcp.py 在 publish_article 时动态调用 list_wechat_accounts 读取账号当前 default_theme_id，并显式传入 theme_id（当前 6020261229925819698959153152「新闻热点」），确保走完整主题渲染链路；禁止硬编码系统主题覆盖用户排版设置",
+    "append_profile": 0,
+    "automation_template": "templates/automation_template.json",
+    "verified_note": "2026-12-29 手机「公众号助手」APP 实测两版草稿均有完整排版格式；自定义主题「新闻热点」有效，无需改用系统主题。微信电脑网页版后台对复杂排版显示不全，核对版式请用手机「公众号助手」APP 打开草稿箱预览",
+    "preview_note": "微信电脑网页版后台对复杂排版显示不全，核对版式请用手机「公众号助手」APP 打开草稿箱预览",
+    "landing": "daily_hotspot/landing/<YYYY-MM-DD>/index.html 按日期永久归档，群发时「阅读原文」设为当天日期页 URL，避免历史文章串台",
+    "description": "自动排版建稿并推送到微信公众号草稿箱，随后发出微信通知等待人工确认群发",
+    "notify_text": "【每日热点早报】{date} 的 TOP10 文章已生成并推送至公众号草稿箱，请登录公众号后台确认后群发。"
+  },
+  "archive": {
+    "root": "daily_hotspot/output",
+    "daily_dir": "YYYY-MM-DD",
+    "files": ["raw_hotspots.json", "article_data.json", "excerpts.json", "article.html", "article.md", "article_links.html", "article_meta.json", "yanxu_payload.json", "publish_args.json"]
+  }
+}

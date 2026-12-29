@@ -42,7 +42,7 @@
 - 备选：若云端环境提供了 CODEBUDDY_MCP_CONFIG，可按相同语义执行 python scripts/yanxu_mcp.py compose_article ... 与 publish_article ...（脚本会自动动态注入 theme_id 与 append_profile=0），不要同时走两条链路导致重复推送。
 
 【步骤6：同步落地页到 GitHub Pages】
-- 若云端环境存在 GITHUB_TOKEN 与 GITHUB_REPO（GITHUB_REPO=shanghuayi/daily-hotspot，GITHUB_BRANCH 默认 main），执行：python scripts/publish_landing.py --date "<今日 YYYY-MM-DD>"；脚本自动上传 landing/<今日>/index.html 与 landing/index.html 并输出 READ_MORE_URL。
+- 若云端环境存在 GITHUB_TOKEN 与 GITHUB_REPO（GITHUB_REPO=shanghuayi/daily-hotspot，GITHUB_BRANCH 默认 main），执行：python scripts/publish_landing.py --date "<今日 YYYY-MM-DD>"；脚本把本地 landing/<今日>/index.html 与 landing/index.html 上传至仓库根目录 <今日>/index.html 与 index.html（配合 GitHub Pages 的 main/(root) 发布源），并输出 READ_MORE_URL。
 - 若云端未提供 GITHUB_TOKEN，不要因此中断草稿推送，也不要编造上传成功；在摘要中明确提示「今日落地页仅生成于云端会话，GitHub Pages 未同步，群发前需手动同步或在云端配置 GitHub 连接器/PAT」。本步骤失败不影响步骤 5 的草稿箱推送。
 - 当日「阅读原文」完整地址为 cloud_config.json 的 pages_base_url + "/<今日 YYYY-MM-DD>/"，不得固定指向根目录（历史文章会串台）。
 

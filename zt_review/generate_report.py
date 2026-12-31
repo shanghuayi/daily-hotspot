@@ -21,6 +21,10 @@ def build(market, selected):
     idx = market["indices"]
     m = market["market"]
     sh, sz, cyb = idx["sh"], idx["sz"], idx["cyb"]
+    if selected:
+        title = f"{date_cn(date)}涨停复盘-{selected['code']}({selected['name']})"
+    else:
+        title = f"{date_cn(date)}涨停复盘"
     total_yi = idx.get("total_amount_yi") or 0
     amt_str = f"{total_yi / 10000:.2f}万亿"
     if idx.get("amount_change_yi") is not None:
@@ -57,13 +61,14 @@ def build(market, selected):
 
     if selected:
         s = selected
+        vr = f"{s['vol_ratio']:.2f}" if s.get("vol_ratio") else "待核"
         step3 = (
             f"第三步：个股分析({s['code']}-{s['name']})\n"
             f"公司概况：【待补：主营业务、所属板块、概念题材、近期业绩】\n"
             f"板块资金：板块地位【待补】，资金流向：主力净流入/流出【待补】万元\n"
             f"详细数据：封板{s['fbt'][:5]}｜开板{s['zbc']}次｜封单{s['fund_wan']:.2f}万元｜"
             f"封成比{s['fund_to_amount_pct'] / 100:.2f}｜封流比{s['fund_to_float_pct']:.2f}%｜"
-            f"换手【待补】%｜量比【待补】｜成交额{s['amount_yi']:.2f}亿元。\n"
+            f"换手{s['turnover']:.2f}%｜量比{vr}｜成交额{s['amount_yi']:.2f}亿元。\n"
             f"涨停原因：【待补】\n风险因素：【待补】\n"
             f"技术分析与关键点位：压力位：{s['box_high']:.2f}元（箱体上沿，突破后压力转支撑）；"
             f"支撑位：【待补】\n关键观察：【待补】"
@@ -72,7 +77,8 @@ def build(market, selected):
         step3 = "第三步：个股分析-无"
 
     return {
-        "date": date, "date_cn": date_cn(date), "step1": step1, "step2": step2, "step3": step3,
+        "date": date, "date_cn": date_cn(date), "title": title,
+        "step1": step1, "step2": step2, "step3": step3,
         "selected": selected,
         "declare": "⚠️ 重要声明：\n1.本文仅为个人的复盘记录，不构成任何投资建议，不推荐个股，不提供买卖时机与价格判断。\n2.文中标的仅用于个人分析，不代表未来走势。股市有风险，投资需谨慎。",
         "sectors": market["sectors"][:6],

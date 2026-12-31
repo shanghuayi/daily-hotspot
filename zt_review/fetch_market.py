@@ -41,10 +41,16 @@ def tencent_quotes(codes, literal=False):
     for i in range(0, len(codes), 60):
         batch = codes[i:i + 60]
         q = ",".join(c if literal else sh_code(c) for c in batch)
-        try:
-            txt = get("https://qt.gtimg.cn/q=" + q, headers=UA, timeout=12, decode="gbk")
-        except Exception as e:
-            print(f"[warn] 行情批次 {i} 失败: {e}", file=sys.stderr)
+        txt = None
+        for attempt in range(3):
+            try:
+                txt = get("https://qt.gtimg.cn/q=" + q, headers=UA, timeout=12, decode="gbk")
+                if txt.count('="') >= max(1, len(batch) // 3):
+                    break
+            except Exception as e:
+                print(f"[warn] 行情批次 {i} 第{attempt + 1}次失败: {e}", file=sys.stderr)
+            time.sleep(0.8 * (attempt + 1))
+        if txt is None:
             continue
         for line in txt.split(";"):
             m = re.search(r'v_([a-z]{2}\d{6})="([^"]+)"', line)
@@ -71,26 +77,65 @@ def tencent_quotes(codes, literal=False):
     return out
 
 
-def em_pool(api, date, sort="fbt:asc", pagesize=500):
-    txt = get("https://push2ex.eastmoney.com/" + api, headers=EM_UA, params={
-        "ut": EM_UT, "dpt": "wz.ztzt", "Pageindex": 0, "pagesize": pagesize,
-        "sort": sort, "date": date,
-    }, timeout=15)
-    d = json.loads(txt).get("data") or {}
-    return {"tc": d.get("tc", 0), "qdate": d.get("qdate"), "pool": d.get("pool") or []}
+def em_pool(api, date, sort="fbt:asc", pagesize=500, stable=True):
+    """请求涨停池；东财接口偶发缓存抖动，默认重试至 tc 连续一致或取众数"""
+    results = []
+    tries = 3 if stable else 1
+    for i in range(tries):
+        txt = get("https://push2ex.eastmoney.com/" + api, headers=EM_UA, params={
+            "ut": EM_UT, "dpt": "wz.ztzt", "Pageindex": 0, "pagesize": pagesize,
+            "sort": sort, "date": date,
+        }, timeout=15)
+        d = json.loads(txt).get("data") or {}
+        r = {"tc": d.get("tc", 0), "qdate": d.get("qdate"), "pool": d.get("pool") or []}
+        results.append(r)
+        if not stable:
+            break
+        if i > 0 and results[-1]["tc"] == results[-2]["tc"] and results[-1]["tc"] > 0:
+            break
+        time.sleep(0.5)
+    if len(results) > 1:
+        from collections import Counter
+        tc_counts = Counter(r["tc"] for r in results)
+        best_tc, _ = tc_counts.most_common(1)[0]
+        for r in reversed(results):
+            if r["tc"] == best_tc and r["pool"]:
+                return r
+    return results[-1]
 
 
 def all_a_codes():
-    """枚举沪深A股代码段（不含北交所），用于全市场涨跌家数统计"""
+    """沪深A股代码（带市场前缀），用于全市场涨跌家数统计"""
     codes = []
-    codes += [f"{n:06d}" for n in range(600000, 604000)]
-    codes += [f"{n:06d}" for n in range(605000, 606000)]
-    codes += [f"{n:06d}" for n in range(688000, 689000)]
-    codes += [f"{n:06d}" for n in range(689000, 689010)]
-    codes += [f"{n:06d}" for n in range(1, 2000)]
-    codes += [f"{n:06d}" for n in range(2000, 4000)]
-    codes += [f"{n:06d}" for n in range(300000, 302000)]
+    codes += [f"sh{n:06d}" for n in range(600000, 604000)]
+    codes += [f"sh{n:06d}" for n in range(605000, 606000)]
+    codes += [f"sh{n:06d}" for n in range(688000, 689000)]
+    codes += [f"sh{n:06d}" for n in range(689000, 689010)]
+    codes += [f"sz{n:06d}" for n in range(1, 4000)]
+    codes += [f"sz{n:06d}" for n in range(300000, 302000)]
     return codes
+
+
+def bj_codes():
+    """北交所代码清单：优先读缓存文件；无缓存时枚举代码段探测并写缓存"""
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bj_codes.json")
+    if os.path.exists(path):
+        try:
+            cached = json.load(open(path, encoding="utf-8"))
+            if cached:
+                return cached
+        except Exception:
+            pass
+    codes = []
+    codes += [f"bj{n:06d}" for n in range(430000, 431000)]
+    codes += [f"bj{n:06d}" for n in range(830000, 840000)]
+    codes += [f"bj{n:06d}" for n in range(870000, 880000)]
+    codes += [f"bj{n:06d}" for n in range(920000, 921000)]
+    q = tencent_quotes(codes, literal=True)
+    valid = sorted(c for c, v in q.items() if v.get("name") and v["name"] not in ("", "-"))
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(valid, f, ensure_ascii=False)
+    return valid
 
 
 def sina_kline(code, datalen=180):
@@ -183,33 +228,38 @@ def main():
     zb = em_pool("getTopicZBPool", date, "fbt:asc")
     result["pools"] = {"zt": zt, "dt": dt_pool, "zb": zb}
 
-    # 3. 全市场涨跌家数、大面股
-    all_q = tencent_quotes(all_a_codes())
-    # 仅统计当日有成交的股票
-    active = [v for v in all_q.values() if v["volume_lots"] > 0 and v["change"] != 0 or v["volume_lots"] > 0]
-    up = sum(1 for v in active if v["pct"] > 0)
-    down = sum(1 for v in active if v["pct"] < 0)
-    flat = sum(1 for v in active if v["pct"] == 0)
+    # 3. 全市场涨跌家数、大面股（沪深北全市场，与通达信行情软件口径对齐）
+    all_q = tencent_quotes(all_a_codes() + bj_codes(), literal=True)
+    active = [v for v in all_q.values() if v["volume_lots"] > 0]
+    up = sum(1 for v in active if round(v["pct"], 2) > 0)
+    down = sum(1 for v in active if round(v["pct"], 2) < 0)
+    flat = sum(1 for v in active if round(v["pct"], 2) == 0)
     big_loss = [v for v in active if v["pct"] < -7]
     result["market"] = {
         "active_count": len(active), "up": up, "down": down, "flat": flat,
+        "scope": "沪深北全市场（含北交所，与通达信口径对齐）",
         "down_ratio_pct": round(down / len(active) * 100, 2) if active else None,
         "big_loss_count": len(big_loss),
         "big_loss_sample": [{"code": v["code"], "name": v["name"], "pct": v["pct"]} for v in big_loss[:10]],
+        "bj_limit_up": sum(1 for v in active if v["code"].startswith(("43", "83", "87", "92")) and v["pct"] >= 29.5),
+        "bj_limit_down": sum(1 for v in active if v["code"].startswith(("43", "83", "87", "92")) and v["pct"] <= -29.5),
     }
 
-    # 4. 昨日涨停今日表现与连板晋级率（剔除昨日池混入当日首板的异常记录）
+    # 4. 昨日涨停今日表现与连板晋级率
     yzt = em_pool("getTopicZTPool", prev, "fbt:asc")
     zt_today_codes = {x["c"] for x in zt["pool"]}
-    y_pool = [x for x in yzt["pool"] if not (x["c"] in zt_today_codes and x.get("lbc", 1) == 1)]
+    y_pool = yzt["pool"]
     y_codes = [x["c"] for x in y_pool]
     y_q = tencent_quotes(y_codes)
-    y_pcts = [y_q[c]["pct"] for c in y_codes if c in y_q]
+    y_pcts = [y_q[c]["pct"] for c in y_codes if c in y_q and y_q[c]["volume_lots"] > 0]
     promoted = [c for c in y_codes if c in zt_today_codes]
     y_first = [x["c"] for x in y_pool if x.get("lbc", 1) == 1]
     first_promoted = [c for c in y_first if c in zt_today_codes]
     result["market"].update({
-        "prev_zt_count": len(y_pool), "prev_zt_today_avg_pct": round(sum(y_pcts) / len(y_pcts), 2) if y_pcts else None,
+        "prev_zt_count": len(y_pool),
+        "prev_zt_sample_n": len(y_pcts),
+        "prev_zt_sample_degraded": len(y_pcts) < len(y_codes),
+        "prev_zt_today_avg_pct": round(sum(y_pcts) / len(y_pcts), 2) if y_pcts else None,
         "promoted_count": len(promoted),
         "promotion_rate_pct": round(len(promoted) / len(y_pool) * 100, 2) if y_pool else None,
         "prev_first_count": len(y_first), "first_promoted_count": len(first_promoted),

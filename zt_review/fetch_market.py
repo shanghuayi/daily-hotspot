@@ -231,9 +231,10 @@ def main():
     # 3. 全市场涨跌家数、大面股（沪深北全市场，与通达信行情软件口径对齐）
     all_q = tencent_quotes(all_a_codes() + bj_codes(), literal=True)
     active = [v for v in all_q.values() if v["volume_lots"] > 0]
-    up = sum(1 for v in active if round(v["pct"], 2) > 0)
-    down = sum(1 for v in active if round(v["pct"], 2) < 0)
-    flat = sum(1 for v in active if round(v["pct"], 2) == 0)
+    # 涨跌家数按价格涨跌额符号判定（与通达信一致：避免 ±0.004% 级涨跌幅四舍五入到 0.00 被误记为平盘）
+    up = sum(1 for v in active if v["change"] > 0)
+    down = sum(1 for v in active if v["change"] < 0)
+    flat = sum(1 for v in active if v["change"] == 0)
     big_loss = [v for v in active if v["pct"] < -7]
     result["market"] = {
         "active_count": len(active), "up": up, "down": down, "flat": flat,

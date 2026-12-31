@@ -18,6 +18,23 @@ def sign_pct(x):
     return ("上涨" if x >= 0 else "下跌") + f"{abs(x):.2f}%"
 
 
+def make_digest(market):
+    """摘要：仅从第一部分（大盘位置）与第二部分（市场情绪）提取，控制在 60 字内"""
+    date = market["date"]
+    idx = market["indices"]
+    m = market["market"]
+    sh = idx["sh"]
+    parts = [f"{int(date[4:6])}月{int(date[6:8])}日沪指{'涨' if sh['pct'] >= 0 else '跌'}{abs(sh['pct']):.2f}%"]
+    tot = idx.get("total_amount_yi") or 0
+    ch = idx.get("amount_change_yi")
+    if ch is not None:
+        parts.append(f"两市成交{tot / 10000:.2f}万亿{'放量' if ch >= 0 else '缩量'}{abs(ch):.0f}亿")
+    top = market["sectors"][0]["sector"] if market.get("sectors") else ""
+    parts.append(f"涨停{market['pools']['zt']['tc']}家、最高{m['max_board']}板" + (f"，{top}领涨" if top else ""))
+    d = "，".join(parts[:2]) + "；" + parts[2] + "。"
+    return d[:61]
+
+
 def build(market, selected):
     date = market["date"]
     idx = market["indices"]
@@ -85,6 +102,7 @@ def build(market, selected):
         "selected": selected,
         "declare": "⚠️ 重要声明：\n1.本文仅为个人的复盘记录，不构成任何投资建议，不推荐个股，不提供买卖时机与价格判断。\n2.文中标的仅用于个人分析，不代表未来走势。股市有风险，投资需谨慎。",
         "sectors": market["sectors"][:6],
+        "digest": make_digest(market),
         "footer": DEFAULT_FOOTER,
         "sources_detail": SOURCES_DETAIL_DEFAULT,
     }

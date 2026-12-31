@@ -182,6 +182,13 @@ def main():
 
     content = open(args.html_file, encoding="utf-8").read()
     missing, bad = validate_html(content)
+    digest_plain = re.sub(r"\s", "", args.digest or "")
+    if not digest_plain:
+        missing.append("摘要")
+    elif len(digest_plain) > 60:
+        bad.append(f"摘要字数={len(digest_plain)}(应≤60)")
+    elif "【待补" in digest_plain:
+        bad.append("摘要残留【待补】")
     if missing or bad:
         print(json.dumps({"ok": False, "stage": "precheck",
                           "error": f"正文版式校验不通过：缺少 {missing}；异常 {bad}"}, ensure_ascii=False))
@@ -212,7 +219,7 @@ def main():
     article = {
         "title": args.title, "author": args.author, "digest": args.digest,
         "content": content, "thumb_media_id": thumb_media_id,
-        "need_open_comment": 0, "only_fans_can_comment": 0,
+        "need_open_comment": 1, "only_fans_can_comment": 0,  # 默认打开评论，所有人可评论
     }
     if args.update_media_id:
         media_id = update_draft(token, args.update_media_id, article)

@@ -26,7 +26,7 @@ def http_json(url, params=None, payload=None, files=None, timeout=30):
         boundary = "----workbuddyboundary" + str(int(time.time() * 1000))
         body = io.BytesIO()
         for fname, fcontent, ftype in files:
-            body.write(f"--{boundary}\r\nContent-Disposition: form-data; name=\"file\"; filename=\"{fname}\"\r\n"
+            body.write(f"--{boundary}\r\nContent-Disposition: form-data; name=\"media\"; filename=\"{fname}\"\r\n"
                        f"Content-Type: {ftype}\r\n\r\n".encode())
             body.write(fcontent)
             body.write(b"\r\n")

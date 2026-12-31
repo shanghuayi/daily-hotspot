@@ -36,22 +36,26 @@ def sh_code(code):
 
 
 def tencent_quotes(codes, literal=False):
-    """腾讯批量行情，返回 {代码: dict}；literal=True 时代码已含 sh/sz 前缀"""
+    """腾讯批量行情（并发分批），返回 {代码: dict}；literal=True 时代码已含 sh/sz 前缀"""
     out = {}
-    for i in range(0, len(codes), 60):
-        batch = codes[i:i + 60]
+    batches = [codes[i:i + 60] for i in range(0, len(codes), 60)]
+
+    def fetch(batch):
         q = ",".join(c if literal else sh_code(c) for c in batch)
-        txt = None
         for attempt in range(3):
             try:
-                txt = get("https://qt.gtimg.cn/q=" + q, headers=UA, timeout=12, decode="gbk")
+                txt = get("https://qt.gtimg.cn/q=" + q, headers=UA, timeout=15, decode="gbk")
                 if txt.count('="') >= max(1, len(batch) // 3):
-                    break
+                    return txt
             except Exception as e:
-                print(f"[warn] 行情批次 {i} 第{attempt + 1}次失败: {e}", file=sys.stderr)
+                print(f"[warn] 行情批次 {batch[0]} 第{attempt + 1}次失败: {e}", file=sys.stderr)
             time.sleep(0.8 * (attempt + 1))
-        if txt is None:
-            continue
+        return ""
+
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
+        texts = list(ex.map(fetch, batches))
+
+    for txt in texts:
         for line in txt.split(";"):
             m = re.search(r'v_([a-z]{2}\d{6})="([^"]+)"', line)
             if not m:
@@ -228,8 +232,8 @@ def main():
     zb = em_pool("getTopicZBPool", date, "fbt:asc")
     result["pools"] = {"zt": zt, "dt": dt_pool, "zb": zb}
 
-    # 3. 全市场涨跌家数、大面股（沪深北全市场，与通达信行情软件口径对齐）
-    all_q = tencent_quotes(all_a_codes() + bj_codes(), literal=True)
+    # 3. 全市场涨跌家数、大面股（沪深A股口径，含科创板/创业板，不含北交所）
+    all_q = tencent_quotes(all_a_codes(), literal=True)
     active = [v for v in all_q.values() if v["volume_lots"] > 0]
     # 涨跌家数按价格涨跌额符号判定（与通达信一致：避免 ±0.004% 级涨跌幅四舍五入到 0.00 被误记为平盘）
     up = sum(1 for v in active if v["change"] > 0)
@@ -238,7 +242,7 @@ def main():
     big_loss = [v for v in active if v["pct"] < -7]
     result["market"] = {
         "active_count": len(active), "up": up, "down": down, "flat": flat,
-        "scope": "沪深北全市场（含北交所，与通达信口径对齐）",
+        "scope": "沪深A股（含科创板、创业板，不含北交所）",
         "down_ratio_pct": round(down / len(active) * 100, 2) if active else None,
         "big_loss_count": len(big_loss),
         "big_loss_sample": [{"code": v["code"], "name": v["name"], "pct": v["pct"]} for v in big_loss[:10]],

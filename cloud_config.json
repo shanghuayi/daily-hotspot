@@ -21,5 +21,39 @@
   "template": {
     "disclaimer_file": "templates/disclaimer.txt",
     "automation_template": "templates/automation_template.json"
+  },
+  "slots": {
+    "morning": {
+      "name": "新闻早报",
+      "cron": "FREQ=DAILY;BYHOUR=7;BYMINUTE=0",
+      "timezone": "Asia/Shanghai",
+      "anchor_hour": 7,
+      "window_hours": 24,
+      "suffix": "-am",
+      "prompt_file": "cloud_task_prompt.txt",
+      "title_format": "{YYYY年M月D日}新闻早报",
+      "notify_prefix": "【每日热点早报】"
+    },
+    "evening": {
+      "name": "新闻晚报",
+      "cron": "FREQ=DAILY;BYHOUR=20;BYMINUTE=0",
+      "timezone": "Asia/Shanghai",
+      "anchor_hour": 20,
+      "window_hours": 24,
+      "suffix": "-pm",
+      "prompt_file": "cloud_task_prompt_evening.txt",
+      "title_format": "{YYYY年M月D日}新闻晚报",
+      "notify_prefix": "【每日热点晚报】"
+    }
+  },
+  "dedup": {
+    "window_hours": 48,
+    "candidate_pool_size": 20,
+    "fingerprint_file": "config/published_fingerprints.json",
+    "history_sources": ["本地指纹库", "本地近两天归档", "GitHub远端近两天落地页"],
+    "policy": "最近48小时内已发布条目（含同URL、同topic_id、标题核心语义高度重合）一律剔除；仅标记review的条目在出现实质新进展且标题体现增量时方可保留",
+    "github_owner": "shanghuayi",
+    "github_repo": "daily-hotspot",
+    "github_branch": "main"
   }
 }

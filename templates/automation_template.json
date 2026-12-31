@@ -4,7 +4,11 @@
   "verified_at": "2026-12-29",
   "verified_by": "手机「公众号助手」APP 草稿箱预览：自定义主题「新闻热点」与系统主题「霓虹脉冲」两版草稿均显示完整排版格式",
   "conclusion": "排版格式未丢失；微信电脑网页版后台对复杂排版显示不全，不是主题或脚本故障。后续自动化继续使用公众号绑定的自定义默认主题，禁止改用系统主题覆盖。",
-  "title_format": "{YYYY年M月D日}全网Top10新闻热点",
+  "title_format": "{YYYY年M月D日}新闻早报 / {YYYY年M月D日}新闻晚报",
+  "title_format_by_slot": {
+    "morning": "{YYYY年M月D日}新闻早报",
+    "evening": "{YYYY年M月D日}新闻晚报"
+  },
   "article_structure": {
     "heading_count": 10,
     "summary_per_item": "2-3句、约60-120字客观概括，末尾由脚本追加极简来源（新浪/网易/百度/头条）",
@@ -35,7 +39,32 @@
   },
   "schedule": {
     "automation_id": "aac18441-c00b-4f04-8c24-cbd20b5cf383",
-    "rrule": "FREQ=DAILY;BYHOUR=13;BYMINUTE=0",
-    "timezone": "Asia/Shanghai"
+    "rrule": "FREQ=DAILY;BYHOUR=7;BYMINUTE=0",
+    "timezone": "Asia/Shanghai",
+    "note": "已有云端早报任务改为每天7:00，提示词使用 cloud_task_prompt.txt"
+  },
+  "schedule_v2": {
+    "morning": {
+      "action": "修改现有自动化",
+      "automation_id": "aac18441-c00b-4f04-8c24-cbd20b5cf383",
+      "rrule": "FREQ=DAILY;BYHOUR=7;BYMINUTE=0",
+      "timezone": "Asia/Shanghai",
+      "slot": "morning",
+      "window_hours": 24,
+      "dedup_hours": 48,
+      "prompt_file": "cloud_task_prompt.txt",
+      "connectors": ["yanxu", "github"]
+    },
+    "evening": {
+      "action": "新建自动化",
+      "rrule": "FREQ=DAILY;BYHOUR=20;BYMINUTE=0",
+      "timezone": "Asia/Shanghai",
+      "slot": "evening",
+      "window_hours": 24,
+      "dedup_hours": 48,
+      "prompt_file": "cloud_task_prompt_evening.txt",
+      "connectors": ["yanxu", "github"],
+      "note": "使用独立 automation_id，切勿覆盖早报任务"
+    }
   }
 }

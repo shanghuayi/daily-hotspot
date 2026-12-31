@@ -54,7 +54,11 @@
   },
   "template": {
     "style": "纯榜单版",
-    "title_format": "{YYYY年M月D日}全网Top10新闻热点",
+    "title_format": "{YYYY年M月D日}新闻早报 / {YYYY年M月D日}新闻晚报",
+    "title_format_by_slot": {
+      "morning": "{YYYY年M月D日}新闻早报",
+      "evening": "{YYYY年M月D日}新闻晚报"
+    },
     "title_date": "执行当日（北京时间）",
     "fields": ["rank", "title", "summary", "url"],
     "excluded_from_article": ["长URL", "原文链接字样", "导读", "导语", "摘要卡片", "栏目名", "日期副标题", "统计窗口", "覆盖平台", "最高热度", "综合热度", "热度数字", "趋势标记", "平台标签", "核心速读标签", "写在最后", "互动引导", "来源说明"],

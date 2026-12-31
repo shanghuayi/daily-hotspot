@@ -90,7 +90,7 @@ def build(data: dict, source_map: dict = None) -> dict:
     # abstract 必须留空：言序主题（如 magma 的「标签导语」）会把 abstract 渲染成正文开头
     # 的「导读」卡片，导致第一条标题前出现多余导读内容。
     return {
-        "title": trim(data.get("main_title", "全网Top10新闻热点"), 30),
+        "title": trim(data.get("main_title", "新闻热点"), 30),
         "abstract": "",
         "blocks": blocks,
     }

@@ -49,8 +49,8 @@ def safe_url(value) -> str:
 
 def validate(data: dict, top_n: int = 10) -> None:
     items = data.get("items", [])
-    if len(items) != top_n:
-        raise ValueError(f"条目数量必须为 {top_n}，当前为 {len(items)}")
+    if not (1 <= len(items) <= top_n):
+        raise ValueError(f"条目数量须为 1 至 {top_n}（去重后不足 10 条据实输出，不补凑），当前为 {len(items)}")
     for idx, item in enumerate(items, 1):
         if not str(item.get("title", "")).strip():
             raise ValueError(f"第 {idx} 条缺少标题")
@@ -136,7 +136,7 @@ def main():
     parser.add_argument("--output-dir", required=True, help="output directory")
     parser.add_argument("--template", default=None, help="HTML template path")
     parser.add_argument("--landing-date", default=None,
-                        help="落地页归档日期 YYYY-MM-DD（默认北京时间今日）；历史日期目录不会被覆盖")
+                        help="落地页归档槽位 YYYY-MM-DD / YYYY-MM-DD-am / YYYY-MM-DD-pm（默认北京时间今日早报）")
     args = parser.parse_args()
 
     data = json.loads(Path(args.input).read_text(encoding="utf-8"))
@@ -163,17 +163,25 @@ def main():
     landing_date = args.landing_date or datetime.datetime.now(
         datetime.timezone(datetime.timedelta(hours=8))
     ).strftime("%Y-%m-%d")
-    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", landing_date):
-        raise ValueError("landing-date 须为 YYYY-MM-DD 格式")
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(-am|-pm)?", landing_date):
+        raise ValueError("landing-date 须为 YYYY-MM-DD / YYYY-MM-DD-am / YYYY-MM-DD-pm 格式")
 
+    # 同时纳入 landing/<槽位>/index.html 与仓库根 <槽位>/index.html：
+    # 云端会话从仓库克隆后 landing/ 为空，历史归档实际位于仓库根目录（GitHub Pages /(root) 发布源）
+    slot_order = {"": 0, "-am": 1, "-pm": 2}
+    history_dirs = set()
+    for base in (landing, root):
+        for p in base.glob("*/index.html"):
+            name = p.parent.name
+            if re.fullmatch(r"\d{4}-\d{2}-\d{2}(-am|-pm)?", name) and (p.parent / "index.html").is_file():
+                history_dirs.add(name)
+    if landing_date not in history_dirs:
+        history_dirs.add(landing_date)
     history = sorted(
-        (p.parent.name for p in landing.glob("*/index.html")
-         if re.fullmatch(r"\d{4}-\d{2}-\d{2}", p.parent.name)),
+        history_dirs,
+        key=lambda s: (s[:10], slot_order.get(s[10:], 0), s),
         reverse=True,
     )
-    if landing_date not in history:
-        history.append(landing_date)
-        history.sort(reverse=True)
 
     links_page = render_links_page(data)
     dated_page = render_links_page(data, history)

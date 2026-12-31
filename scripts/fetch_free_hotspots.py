@@ -70,7 +70,7 @@ def clean_url(url: str, title: str, plat: str) -> tuple:
 
 
 def make_item(title, url, plat, raw_hot, rank, first_time, latest_time, window,
-              estimated=False, desc=""):
+              estimated=False, desc="", window_precise=False, pub_time=""):
     safe_url, fallback = clean_url(url, title, plat)
     return {
         "title": title,
@@ -86,6 +86,8 @@ def make_item(title, url, plat, raw_hot, rank, first_time, latest_time, window,
         "latestRankDate": latest_time,
         "window": window,
         "desc": desc,
+        "window_precise": window_precise,
+        "pub_time": pub_time or first_time,
     }
 
 
@@ -132,6 +134,51 @@ def fetch_sina_roll(day: datetime) -> list:
                     pub.strftime("%Y-%m-%d %H:%M:%S"), pub.strftime("%Y-%m-%d %H:%M:%S"),
                     "昨日全天滚动新闻", estimated=True, desc=str(it.get("media_name", ""))))
         time.sleep(0.3)
+    return items
+
+
+def fetch_sina_roll_window(start: datetime, end: datetime, max_pages: int = 16) -> list:
+    """按 ctime 严格过滤最近 N 小时滚动新闻（小时级精度）。"""
+    items, seen = [], set()
+    for page in range(1, max_pages + 1):
+        url = f"https://feed.mix.sina.com.cn/api/roll/get?pageid=153&lid=2509&k=&num=50&page={page}"
+        data = json.loads(fetch_text(url))
+        batch = data.get("result", {}).get("data", [])
+        if not batch:
+            break
+        oldest = None
+        for it in batch:
+            title = clean_title(it.get("title"))
+            ctime = int(it.get("ctime", "0") or 0)
+            pub = datetime.fromtimestamp(ctime)
+            oldest = pub if oldest is None else min(oldest, pub)
+            if not title or title in seen or not (start <= pub <= end):
+                continue
+            seen.add(title)
+            pub_str = pub.strftime("%Y-%m-%d %H:%M:%S")
+            items.append(make_item(
+                title, it.get("url", ""), "新浪", estimated_hot(len(items) + 1, 50), len(items) + 1,
+                pub_str, pub_str, f"近{int((end - start).total_seconds() // 3600)}小时滚动新闻",
+                estimated=True, desc=str(it.get("media_name", "")),
+                window_precise=True, pub_time=pub_str))
+        if oldest and oldest < start:
+            break
+        time.sleep(0.25)
+    return items
+
+
+def fetch_sina_days(start: datetime, end: datetime) -> list:
+    """跨自然日点击榜兜底（自然日粒度，未标记小时级精度）。"""
+    days = sorted({start.date(), end.date()})
+    items, seen = [], set()
+    for day in days:
+        for it in fetch_sina_day(datetime.combine(day, datetime.min.time())):
+            if it["title"] not in seen:
+                seen.add(it["title"])
+                it["window"] = "近24小时跨日点击榜（自然日粒度）"
+                it["window_precise"] = False
+                it["pub_time"] = it["firstRankTime"]
+                items.append(it)
     return items
 
 
@@ -257,7 +304,8 @@ def normalize(items: list) -> list:
     for idx, it in enumerate(items, 1):
         plat = it["platName"]
         if it.get("heat_estimated"):
-            norm = int(SCALE.get(plat, 8_000_000) * it["maxHotScore"] / 1_000_000)
+            est = it["maxHotScore"] or estimated_hot(it.get("maxPosition", 1), 50)
+            norm = int(SCALE.get(plat, 8_000_000) * est / 1_000_000)
         else:
             top = tops.get(plat, 1) or 1
             norm = int(SCALE.get(plat, 8_000_000) * it["maxHotScore"] / top)
@@ -271,7 +319,12 @@ def normalize(items: list) -> list:
 
 def main():
     parser = argparse.ArgumentParser(description="Resilient free portal hot-topic collector")
-    parser.add_argument("--date", default=None, help="目标日期 YYYY-MM-DD，默认昨日")
+    parser.add_argument("--date", default=None, help="目标日期 YYYY-MM-DD（历史日榜模式，默认昨日）")
+    parser.add_argument("--slot", choices=["morning", "evening"], default=None,
+                        help="时段槽位：morning=07:00 早报 / evening=20:00 晚报；指定后启用最近24小时滚动窗口")
+    parser.add_argument("--anchor", default=None,
+                        help="滚动窗口右端点 YYYY-MM-DD HH:MM:SS（北京时间），默认当日 07:00/20:00")
+    parser.add_argument("--window-hours", type=int, default=24, help="滚动窗口小时数，默认 24")
     parser.add_argument("--output", default=None, help="输出 raw_hotspots.json 路径")
     parser.add_argument("--cache", default=None, help="最近一次成功快照路径")
     parser.add_argument("--min-items", type=int, default=20, help="有效条目下限，低于则触发降级")
@@ -279,17 +332,55 @@ def main():
     args = parser.parse_args()
 
     root = Path(__file__).resolve().parent.parent
-    target = datetime.strptime(args.date, "%Y-%m-%d") if args.date else (datetime.now() - timedelta(days=1))
-    start_date = target.strftime("%Y-%m-%d 00:00:00")
-    end_date = (target + timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
-    cache_path = Path(args.cache) if args.cache else root / "cache" / "last_good_raw.json"
+    rolling = bool(args.slot or args.anchor)
+    slot = args.slot
+    if rolling:
+        if args.anchor:
+            anchor = datetime.strptime(args.anchor, "%Y-%m-%d %H:%M:%S")
+            slot = slot or ("morning" if anchor.hour < 12 else "evening")
+        else:
+            slot = slot or "morning"
+            anchor = datetime.now().replace(
+                hour=7 if slot == "morning" else 20, minute=0, second=0, microsecond=0)
+        start = anchor - timedelta(hours=args.window_hours)
+        end = anchor
+        start_str, end_str = start.strftime("%Y-%m-%d %H:%M:%S"), end.strftime("%Y-%m-%d %H:%M:%S")
+        cache_path = Path(args.cache) if args.cache else root / "cache" / f"last_good_raw_{slot}.json"
+        groups = [
+            ("新浪", ("滚动新闻(小时级)", lambda: fetch_sina_roll_window(start, end)),
+             ("跨日点击榜", lambda: fetch_sina_days(start, end))),
+            ("网易", ("24小时点击榜", fetch_netease_24h), ("首页要闻", fetch_netease_home)),
+            ("百度", ("PC热搜页", fetch_baidu_pc), ("wise接口", fetch_baidu_wise)),
+            ("头条", ("实时热榜", fetch_toutiao), None),
+        ]
+        query_range = {
+            "type": "rolling_24h",
+            "slot": slot,
+            "window_hours": args.window_hours,
+            "start": start_str,
+            "end": end_str,
+            "anchor": end.strftime("%Y-%m-%d %H:%M:%S"),
+            "note": ("新浪滚动新闻按 ctime 精确过滤近24小时；新浪跨日点击榜为自然日粒度兜底；"
+                     "网易24小时点击榜、百度与头条实时热榜为抓取时刻快照，由去重闸门控制与上一时段重叠"),
+        }
+    else:
+        target = datetime.strptime(args.date, "%Y-%m-%d") if args.date else (datetime.now() - timedelta(days=1))
+        start_str = target.strftime("%Y-%m-%d 00:00:00")
+        end_str = (target + timedelta(days=1)).strftime("%Y-%m-%d 00:00:00")
+        cache_path = Path(args.cache) if args.cache else root / "cache" / "last_good_raw.json"
+        groups = [
+            ("新浪", ("按日点击榜", lambda: fetch_sina_day(target)), ("滚动新闻", lambda: fetch_sina_roll(target))),
+            ("网易", ("24小时点击榜", fetch_netease_24h), ("首页要闻", fetch_netease_home)),
+            ("百度", ("PC热搜页", fetch_baidu_pc), ("wise接口", fetch_baidu_wise)),
+            ("头条", ("实时热榜", fetch_toutiao), None),
+        ]
+        query_range = {
+            "type": "historical",
+            "start_date": start_str,
+            "end_date": end_str,
+            "note": "新浪按日榜精确覆盖昨日全天；网易近24小时点击榜、百度与头条实时热榜为今晨抓取时的近24小时/实时热度",
+        }
 
-    groups = [
-        ("新浪", ("按日点击榜", lambda: fetch_sina_day(target)), ("滚动新闻", lambda: fetch_sina_roll(target))),
-        ("网易", ("24小时点击榜", fetch_netease_24h), ("首页要闻", fetch_netease_home)),
-        ("百度", ("PC热搜页", fetch_baidu_pc), ("wise接口", fetch_baidu_wise)),
-        ("头条", ("实时热榜", fetch_toutiao), None),
-    ]
     all_items, status, degraded = [], {}, []
     for plat, primary, fallback in groups:
         items, tries, err = with_retry(f"{plat}/{primary[0]}", primary[1])
@@ -309,6 +400,9 @@ def main():
         if items:
             all_items.extend(items)
 
+    if rolling and not any(it.get("window_precise") for it in all_items):
+        degraded.append("无小时级精确时间源，窗口为实时快照近似，时效性下降")
+
     used_cache = False
     if len(all_items) < args.min_items:
         status["_aggregate"] = f"仅采集 {len(all_items)} 条，低于下限 {args.min_items}，尝试本地快照降级"
@@ -317,11 +411,14 @@ def main():
                 cached = json.loads(cache_path.read_text(encoding="utf-8"))
                 ts = datetime.strptime(cached["stat_time"], "%Y-%m-%d %H:%M:%S")
                 age_h = (datetime.now() - ts).total_seconds() / 3600
-                if age_h <= args.max_cache_age and cached.get("hotspots"):
+                fresh_enough = (not rolling) or (ts >= start)
+                if fresh_enough and age_h <= args.max_cache_age and cached.get("hotspots"):
                     all_items = cached["hotspots"]
                     used_cache = True
                     degraded.append(f"全部在线源不可用，使用 {age_h:.1f} 小时前的本地快照")
                     status["_aggregate"] = f"cache degraded ({len(all_items)} items, {age_h:.1f}h old)"
+                elif rolling and not fresh_enough:
+                    status["_aggregate"] += "; 本地快照早于当前24小时窗口起点，拒绝降级以避免跨时段重复"
             except Exception as e:
                 status["_aggregate"] += f"; 快照读取失败: {e}"
 
@@ -329,12 +426,7 @@ def main():
         "status": "success" if len(all_items) >= args.min_items else "error",
         "stat_time": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
         "source": "free_web_portals_resilient",
-        "query_range": {
-            "type": "historical",
-            "start_date": start_date,
-            "end_date": end_date,
-            "note": "新浪按日榜精确覆盖昨日全天；网易近24小时点击榜、百度与头条实时热榜为今晨抓取时的近24小时/实时热度",
-        },
+        "query_range": query_range,
         "source_status": status,
         "degraded": degraded,
         "used_cache": used_cache,

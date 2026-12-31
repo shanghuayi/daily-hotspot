@@ -1,51 +1,62 @@
-执行「每日热点早报（云端版）」全自动流程：从免费公开门户采集热点，生成纯榜单版微信公众号文章（统一标题格式 + TOP10，每条 2-3 句精简概括并标注极简来源，文末附固定免责声明），通过言序连接器排版建稿并推送至公众号草稿箱等待人工确认群发；同时把按日期归档的落地页同步到 GitHub Pages。无需任何付费 API Key，不依赖本机文件。
+执行「每日热点早报（云端版）」全自动流程：检索最近 24 小时内最新发生的新闻热点，与最近 48 小时（最近两天）已生成内容去重后，生成纯榜单版微信公众号文章（统一标题格式 + TOP10，每条 2-3 句精简概括并标注极简来源，文末附固定免责声明），通过言序连接器排版建稿并推送至公众号草稿箱等待人工确认群发；同时把按日期与时段归档的落地页同步到 GitHub Pages。无需任何付费 API Key，不依赖本机文件。
 
 【工作目录约定】
-- 云端沙箱中先把本仓库拉取到当前工作目录，然后全部使用相对路径执行，严禁引用任何本机绝对路径。仓库地址 https://github.com/shanghuayi/daily-hotspot.git ：公开仓库直接 git clone https://github.com/shanghuayi/daily-hotspot.git repo && cd repo；若仍为私有且存在 GITHUB_TOKEN，则 git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/shanghuayi/daily-hotspot.git" repo && cd repo；若已存在则 git -C repo pull --rebase。
+- 云端沙箱中先把本仓库拉取到当前工作目录，然后全部使用相对路径执行，严禁引用任何本机绝对路径。仓库地址 https://github.com/shanghuayi/daily-hotspot.git ：公开仓库直接 git clone https://github.com/shanghuayi/daily-hotspot.git repo && cd repo；若仍为私有且存在 GITHUB_TOKEN，则 git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/shanghuayi/daily-hotspot.git" repo && cd repo；若已存在则先暂存未提交改动再拉取：git -C repo stash push -u -m "pre-pull-am" 2>/dev/null || true；git -C repo pull --rebase；git -C repo stash pop 2>/dev/null || true。
 - 开始前读取：cloud_config.json、templates/automation_template.json、config/filter_rules.json、templates/disclaimer.txt。
 - 2026-12-29 已用手机「公众号助手」APP 验证：自定义主题「新闻热点」排版完整有效；微信电脑网页版后台显示不全不是故障，严禁据此改用 neon/magma 等系统主题或反复重推。
+- 时段槽位：morning（早报，每日 07:00，目录后缀 -am，锚点今日 07:00:00，窗口 24 小时）；与 evening（晚报，每日 20:00，目录后缀 -pm）共用同一套去重指纹库，互不覆盖。
 
 【输出样式硬要求（已由用户确认，不得自行添加其他元素）】
-- 主标题统一为「{YYYY年M月D日}全网Top10新闻热点」，日期取执行当日（北京时间），不超过 30 字。
-- 正文只保留 10 条榜单：序号 + 标题 + 标题下方 2-3 句精简概括（约 60-120 字，末尾标注极简来源如「（新浪）」「（网易）」「（百度）」「（头条）」）。
+- 主标题统一为「{YYYY年M月D日}新闻早报」，日期取执行当日（北京时间），不超过 30 字。
+- 正文只保留 10 条榜单：序号 + 标题 + 标题下方 2-3 句精简概括（约 60-120 字，末尾标注极简来源如「（新浪）」「（网易）」「（百度）」「（头条）」）。去重后不足 10 条时据实输出，不补凑。
 - 第 10 条之后追加固定免责声明（唯一来源 templates/disclaimer.txt，严禁改写、扩写或省略）：「免责声明：本文整理自公开报道，仅作资讯速览，如有侵权请联系删除。」作为末尾独立 paragraph（非 heading，不占榜单条目）。除此之外正文不得出现任何其他收尾、互动或装饰文案。
-- 严禁在正文出现：任何 http/https 长链接、原文链接字样、导读/导语/摘要卡片、栏目名、日期副标题、统计窗口、覆盖平台、最高热度、综合热度、热度数字、🔥 趋势标记、平台标签徽章、「核心速读」标签、写在最后、互动引导、来源说明等元信息（固定免责声明除外）。全部 10 条原文跳转由「阅读原文」指向的按日期归档落地页承载。
+- 严禁在正文出现：任何 http/https 长链接、原文链接字样、导读/导语/摘要卡片、栏目名、日期副标题、统计窗口、覆盖平台、最高热度、综合热度、热度数字、🔥 趋势标记、平台标签徽章、「核心速读」标签、写在最后、互动引导、来源说明等元信息（固定免责声明除外）。全部条目原文跳转由「阅读原文」指向的按日期与时段归档落地页承载。
 - article_data.json 只保留 main_title 与 items；每条 item 只保留 rank、title、summary、url（url 仅用于生成落地页）。
 - 言序建稿载荷 abstract 必须为空字符串，blocks 中不得包含 lead 块。
 
-【步骤1：热点采集（免费源，抗封禁）】
-- 统计日期为昨日（北京时间动态计算）；今日日期目录 output/YYYY-MM-DD/。
-- python scripts/fetch_free_hotspots.py --date "<昨日 YYYY-MM-DD>" --output "output/<今日>/raw_hotspots.json"
-- 检查 used_cache 与 degraded：若为 true/非空，须在摘要中提示时效性下降；若 status 为 error，直接报错停止，不得编造数据。
+【步骤1：最近24小时热点采集（免费源，抗封禁）】
+- 统计窗口为最近 24 小时（今日 07:00:00 往前推 24 小时，即昨日 07:00:00 至今日 07:00:00，北京时间动态计算）；今日日期目录 output/<今日>-am/。
+- python scripts/fetch_free_hotspots.py --slot morning --window-hours 24 --anchor "<今日> 07:00:00" --output "output/<今日>-am/raw_hotspots.json"
+- 检查 status、used_cache 与 degraded：若为 error 直接报错停止，不得编造数据；若 used_cache 为 true 或 degraded 非空，须在摘要中提示时效性下降。窗口内新浪滚动新闻带小时级时间戳，网易/百度/头条为抓取时刻快照，由后续去重闸门控制重叠。
 
-【步骤2：筛选、归并与链接选取】
-严格遵循 config/filter_rules.json：跨平台同一事件归并为一条并按覆盖平台数叠加热度；严格剔除娱乐八卦（狗仔、绯闻、塌房、饭圈、综艺八卦、明星造型/路透/红毯/代言）、彩票、广告、情感鸡汤；涉及中国主权与领土完整的敏感表述一律不收录；保留时政、财经、社会民生、科技、国际、教育、健康、体育、公共安全等；按综合热度降序取前 10 条，不足 10 条据实输出不补凑；每条必须带真实 url（采集器已生成搜索兜底），不得留空或编造；客观中性表述。
+【步骤2：筛选、归并与候选池】
+- 严格遵循 config/filter_rules.json：跨平台同一事件归并为一条并按覆盖平台数叠加热度；严格剔除娱乐八卦（狗仔、绯闻、塌房、饭圈、综艺八卦、明星造型/路透/红毯/代言）、彩票、广告、情感鸡汤；涉及中国主权与领土完整的敏感表述一律不收录；保留时政、财经、社会民生、科技、国际、教育、健康、体育、公共安全等。
+- 按综合热度降序取前 20 条候选（不足 20 条据实），写入 output/<今日>-am/candidates.json（只含 main_title 与 items，每条 item 仅 rank、title、summary 留空、url）。每条必须带真实 url（采集器已生成搜索兜底），不得留空或编造；客观中性表述。
+
+【步骤2b：最近48小时去重闸门（关键，不得跳过）】
+- python scripts/dedup_hotspots.py --candidate "output/<今日>-am/candidates.json" --raw "output/<今日>-am/raw_hotspots.json" --hours 48 --reference-time "<今日> 07:00:00" --output "output/<今日>-am/dedup_report.json"
+- 脚本自动读取最近 48 小时已发布标题（本地指纹库 config/published_fingerprints.json、本地近两天归档、GitHub 远端近两天落地页），按同 URL / 同 topic_id / 标题核心语义高度重合判定重复。
+- 一律剔除 dedup_report.json 中 decision=duplicate 的条目；对 review 条目由智能体逐条语义复核：仅当确认是同一事件的实质新进展（出现新事实、新数字或新主体动作）且标题体现增量时才保留，否则剔除。同一事件延续但无新增事实的一律视为重复。
+- 从保留条目按原综合热度顺序取前 10 条，生成 output/<今日>-am/article_data.json（summary 留空占位），保留 rank 1..N（不足 10 条据实输出，不补凑）。若 history_sources 为空（baseline_ok=false），须在最终摘要明确提示「未取得最近48小时历史基准，去重无法保证」。
 
 【步骤3：摘要素材采集】
-- 先生成当日 article_data.json（summary 可留空占位），再执行：
-  python scripts/fetch_excerpts.py --article "output/<今日>/article_data.json" --raw "output/<今日>/raw_hotspots.json"
+- python scripts/fetch_excerpts.py --article "output/<今日>-am/article_data.json" --raw "output/<今日>-am/raw_hotspots.json"
 - 逐条核对 excerpts.json 的 source_text 与标题是否同一事件；串台、无关或含娱乐内容一律弃用。
 
 【步骤4：撰写概括并渲染成稿】
-- 每条 summary 写为 2-3 句、约 60-120 字客观概括，只基于核实素材提炼事实、时间、关键数字与影响，严禁编造或张冠李戴；极简来源由脚本追加，summary 本身不写来源。素材不足时只做基于标题的保守概括，并在摘要中注明条数。
-- python scripts/render_wechat_article.py --input "output/<今日>/article_data.json" --output-dir "output/<今日>" --landing-date "<今日 YYYY-MM-DD>"
-  产出 article.html、article.md、article_links.html、article_meta.json；落地页写入 landing/<今日 YYYY-MM-DD>/index.html 并刷新 landing/index.html。
+- 每条 summary 写为 2-3 句、约 60-120 字客观概括，只基于核实素材提炼事实、时间、关键数字与影响，严禁编造或张冠李戴；若属增量事件，只写新增事实，不复述上一时段已发内容；极简来源由脚本追加，summary 本身不写来源。素材不足时只做基于标题的保守概括，并在摘要中注明条数。
+- python scripts/render_wechat_article.py --input "output/<今日>-am/article_data.json" --output-dir "output/<今日>-am" --landing-date "<今日>-am"
+  产出 article.html、article.md、article_links.html、article_meta.json；落地页写入 landing/<今日>-am/index.html 并刷新 landing/index.html。
 
 【步骤5：言序建稿与推送公众号草稿箱】
-- python scripts/build_yanxu_payload.py --input "output/<今日>/article_data.json" --raw "output/<今日>/raw_hotspots.json" --output "output/<今日>/yanxu_payload.json"
-- 生成后校验：abstract 为空、blocks[0].type == heading、lead 块数 = 0、heading 块数 = 10、倒数第二块与 templates/disclaimer.txt 完全一致、正文无 http/https 长链接。
+- python scripts/build_yanxu_payload.py --input "output/<今日>-am/article_data.json" --raw "output/<今日>-am/raw_hotspots.json" --output "output/<今日>-am/yanxu_payload.json"
+- 生成后校验：abstract 为空、blocks[0].type == heading、lead 块数 = 0、heading 块数 == 条目数（正常为 10）、倒数第二块与 templates/disclaimer.txt 完全一致、正文无 http/https 长链接。
 - 优先直接调用已授权的言序连接器工具（若云端子任务中已勾选言序连接器）：
   1) list_wechat_accounts：复核「IT实战」(account_id=4020261229925812069553731584，言序账号 shanghy) 仍在列表中，读取其当前 default_theme_id（当前 6020261229925819698959153152「新闻热点」）。
-  2) compose_article（若工具名为 create_article 则以工具列表为准）：传入 output/<今日>/yanxu_payload.json 的 title/abstract/blocks，保存返回的 info_id。
+  2) compose_article：传入 output/<今日>-am/yanxu_payload.json 的 title/abstract/blocks，保存返回的 info_id。
   3) publish_article：参数 {"info_id":"<上一步返回值>","account_id":"4020261229925812069553731584","theme_id":"<动态读取的 default_theme_id>","append_profile":0}。**theme_id 必须动态取自账号 default_theme_id，严禁硬编码系统主题（magma/neon 等）；append_profile=0 彻底关闭文末公众号名片/挂件推荐。仅进草稿箱，严禁群发。**
   若返回 ret 10000 数据库瞬时断连，原样重试 2-4 次；若 async=true 属正常排队，不得重复推送；若返回 notice_important 须原样告知用户公告全文。
 - 备选：若云端环境提供了 CODEBUDDY_MCP_CONFIG，可按相同语义执行 python scripts/yanxu_mcp.py compose_article ... 与 publish_article ...（脚本会自动动态注入 theme_id 与 append_profile=0），不要同时走两条链路导致重复推送。
 
 【步骤6：同步落地页到 GitHub Pages】
-- 若云端环境存在 GITHUB_TOKEN 与 GITHUB_REPO（GITHUB_REPO=shanghuayi/daily-hotspot，GITHUB_BRANCH 默认 main），执行：python scripts/publish_landing.py --date "<今日 YYYY-MM-DD>"；脚本把本地 landing/<今日>/index.html 与 landing/index.html 上传至仓库根目录 <今日>/index.html 与 index.html（配合 GitHub Pages 的 main/(root) 发布源），并输出 READ_MORE_URL。
-- 若云端未提供 GITHUB_TOKEN，不要因此中断草稿推送，也不要编造上传成功；在摘要中明确提示「今日落地页仅生成于云端会话，GitHub Pages 未同步，群发前需手动同步或在云端配置 GitHub 连接器/PAT」。本步骤失败不影响步骤 5 的草稿箱推送。
-- 当日「阅读原文」完整地址为 cloud_config.json 的 pages_base_url + "/<今日 YYYY-MM-DD>/"，不得固定指向根目录（历史文章会串台）。
+- 若云端环境存在 GITHUB_TOKEN 与 GITHUB_REPO（GITHUB_REPO=shanghuayi/daily-hotspot，GITHUB_BRANCH 默认 main），执行：python scripts/publish_landing.py --date "<今日>-am"；脚本把本地 landing/<今日>-am/index.html 与 landing/index.html 上传至仓库根目录 <今日>-am/index.html 与 index.html（配合 GitHub Pages 的 main/(root) 发布源），并输出 READ_MORE_URL。
+- 若云端未提供 GITHUB_TOKEN，不要因此中断草稿推送，也不要编造上传成功；在摘要中明确提示「今日早报落地页仅生成于云端会话，GitHub Pages 未同步，群发前需手动同步或在云端配置 GitHub 连接器/PAT；跨会话去重基准依赖远端归档，未同步时仅保证本会话内不重复」。本步骤失败不影响步骤 5 的草稿箱推送。
+- 当日早报「阅读原文」完整地址为 cloud_config.json 的 pages_base_url + "/<今日>-am/"，不得固定指向根目录，也不得与晚报 <今日>-pm/ 串台。
+
+【步骤6b：写入已发布指纹】
+- python scripts/dedup_hotspots.py --record "output/<今日>-am/article_data.json" --slot morning
+- 将本次定稿的条目写入 config/published_fingerprints.json（滚动保留 72 小时），供同日 20:00 晚报及后续两天去重比对。
 
 【步骤7：通知与摘要】
 - 通知文本：「【每日热点早报】{date} 的 TOP10 文章已生成并推送至公众号草稿箱，请登录公众号后台确认后群发。」提醒用手机「公众号助手」APP 预览核对版式。
-- 最终摘要：日期、各源采集条数与降级状态、标题、TOP10 列表、链接数、素材不足条数、info_id、所用主题名与 append_profile=0 状态、固定免责声明校验结果、READ_MORE_URL 与 GitHub Pages 同步状态、待人工确认提醒；任一环节失败如实说明并保留已生成产物，不发布残缺内容。
+- 最终摘要：日期、24 小时统计窗口、各源采集条数与降级状态、去重回溯窗口与历史基准来源/命中剔除条数/待复核条数、标题、TOP10 列表、链接数、素材不足条数、info_id、所用主题名与 append_profile=0 状态、固定免责声明校验结果、READ_MORE_URL 与 GitHub Pages 同步状态、待人工确认提醒；任一环节失败如实说明并保留已生成产物，不发布残缺内容。

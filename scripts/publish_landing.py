@@ -11,6 +11,7 @@ import argparse
 import base64
 import json
 import os
+import re
 import sys
 import urllib.error
 import urllib.parse
@@ -66,9 +67,12 @@ def upload_file(repo: str, branch: str, token: str, remote_path: str, local_path
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--date", required=True, help="归档日期 YYYY-MM-DD")
+    ap.add_argument("--date", required=True, help="归档槽位 YYYY-MM-DD / YYYY-MM-DD-am / YYYY-MM-DD-pm")
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
+
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}(-am|-pm)?", args.date):
+        raise SystemExit("date 须为 YYYY-MM-DD / YYYY-MM-DD-am / YYYY-MM-DD-pm 格式")
 
     token = os.environ.get("GITHUB_TOKEN", "").strip()
     repo = os.environ.get("GITHUB_REPO", "").strip()

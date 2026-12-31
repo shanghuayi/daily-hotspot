@@ -31,7 +31,7 @@ DECLARE_ITEMS = [
     "1.本文仅为个人的复盘记录，不构成任何投资建议，不推荐个股，不提供买卖时机与价格判断。",
     "2.文中标的仅用于个人分析，不代表未来走势。股市有风险，投资需谨慎。",
 ]
-DEFAULT_FOOTER = "数据来源：腾讯财经、新浪、东方财富、上交所、深交所、通达信"
+DEFAULT_FOOTER = "数据来源：腾讯财经、新浪、东方财富、上交所、深交所、通达信等"
 # 正文只展示上面一行来源名称；明细不展示，以 HTML 注释留痕并写入 sources_YYYYMMDD.json，便于回溯
 SOURCES_DETAIL_DEFAULT = [
     {"item": "指数点位与涨跌幅（沪指/深成指/创业板指）", "source": "腾讯财经",
@@ -66,12 +66,12 @@ def source_comment(detail):
     lines.append("-->")
     return "\n".join(lines)
 
-P_STYLE = "margin:0 0 12px;font-size:15px;line-height:1.8;color:#333;"
+P_STYLE = "margin:0;font-size:15px;line-height:1.8;color:#333;"
 H2_STYLE = ("font-size:18px;font-weight:bold;color:#1a1a1a;border-left:4px solid #c0392b;"
-            "padding-left:8px;margin:0 0 14px;line-height:1.5;")
+            "padding-left:8px;margin:0;line-height:1.5;")
 # 分隔符：与用户模板统一，纯文本 30 个半角减号，全篇共 4 条
 DIVIDER_TEXT = "-" * 30
-DIVIDER_STYLE = "margin:14px 0;font-size:15px;line-height:1.2;color:#999999;letter-spacing:0;"
+DIVIDER_STYLE = "margin:0;font-size:15px;line-height:1.2;color:#999999;letter-spacing:0;"
 
 
 def esc(s):
@@ -83,11 +83,10 @@ def divider():
 
 
 def render_declare():
-    parts = ['<section style="background:#f6f6f6;border-radius:4px;padding:12px 14px;margin:0 0 4px;">',
-             f'<p style="margin:0 0 6px;font-size:13px;line-height:1.7;color:#666;font-weight:bold;">{esc(DECLARE_TITLE)}</p>']
+    parts = ['<section style="background:#f6f6f6;border-radius:4px;padding:12px 14px;margin:0;">',
+             f'<p style="margin:0;font-size:13px;line-height:1.7;color:#666;font-weight:bold;">{esc(DECLARE_TITLE)}</p>']
     for i, item in enumerate(DECLARE_ITEMS):
-        margin = "0" if i == len(DECLARE_ITEMS) - 1 else "0 0 4px"
-        parts.append(f'<p style="margin:{margin};font-size:13px;line-height:1.7;color:#666;font-weight:bold;">'
+        parts.append(f'<p style="margin:0;font-size:13px;line-height:1.7;color:#666;font-weight:bold;">'
                      f'{esc(item)}</p>')
     parts.append("</section>")
     return "\n".join(parts)
@@ -130,7 +129,7 @@ def build_html(draft):
         divider(),
         render_step("step3", draft.get("step3"), bold_label=True),
         divider(),
-        '<p style="margin:10px 0 0;font-size:12px;line-height:1.7;color:#999;">' + esc(footer) + "</p>",
+        '<p style="margin:0;font-size:12px;line-height:1.7;color:#999;">' + esc(footer) + "</p>",
         source_comment(detail),
         "</section>",
     ]

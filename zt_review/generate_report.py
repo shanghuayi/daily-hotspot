@@ -24,7 +24,7 @@ def build(market, selected):
     m = market["market"]
     sh, sz, cyb = idx["sh"], idx["sz"], idx["cyb"]
     if selected:
-        title = f"{date_cn(date)}涨停复盘-{selected['code']}({selected['name']})"
+        title = f"{date_cn(date)}涨停复盘-{selected['code']}{selected['name']}"
     else:
         title = f"{date_cn(date)}涨停复盘"
     total_yi = idx.get("total_amount_yi") or 0
@@ -59,7 +59,8 @@ def build(market, selected):
         f"【{s['sector']}】：涨停{s['count']}家（代表股：{'、'.join(s['leaders'][:2])}），"
         f"梯队完整度【{s['ladder']}】" for s in top
     )
-    step2 = step2_head + "\n主线板块：" + sectors + "。\n情绪定性：【待补：情绪周期定性与赚钱效应描述】。"
+    # 主线板块与情绪定性合并为一段（第二步仅「数据行」+「合并段」两段）
+    step2 = step2_head + "\n主线板块：" + sectors + "。情绪定性：【待补：情绪周期定性与赚钱效应描述】。"
 
     if selected:
         s = selected

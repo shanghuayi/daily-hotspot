@@ -19,7 +19,7 @@ import urllib.request
 API = "https://api.weixin.qq.com"
 
 REQUIRED_MARKERS = ["第一步：大盘位置", "第二步：市场情绪", "第三步：个股分析", "重要声明", "数据来源"]
-SOURCE_KEYWORDS = ["腾讯财经", "新浪", "东方财富", "上交所", "深交所", "通达信"]
+SOURCE_KEYWORDS = ["腾讯财经", "新浪", "东方财富", "上交所", "深交所", "通达信等"]
 FORBIDDEN_MARKERS = ["【待补"]
 DIVIDER_TEXT = "-" * 30
 DIVIDER_COUNT = 4
@@ -172,7 +172,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--title", required=True)
     ap.add_argument("--digest", default="")
-    ap.add_argument("--author", default="")
+    ap.add_argument("--author", default="shanghy")
     ap.add_argument("--html-file", required=True, help="正文HTML文件路径")
     ap.add_argument("--cover", default=None, help="封面图路径（默认固定使用 assets/cover.jpg）")
     ap.add_argument("--update-media-id", default=None, help="传入则更新已有草稿而非新建")

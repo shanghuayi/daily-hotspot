@@ -3,6 +3,7 @@
 【工作目录约定】
 - 云端沙箱中先把本仓库拉取到当前工作目录，然后全部使用相对路径执行，严禁引用任何本机绝对路径。仓库地址 https://github.com/shanghuayi/daily-hotspot.git ：公开仓库直接 git clone https://github.com/shanghuayi/daily-hotspot.git repo && cd repo；若仍为私有且存在 GITHUB_TOKEN，则 git clone "https://x-access-token:${GITHUB_TOKEN}@github.com/shanghuayi/daily-hotspot.git" repo && cd repo；若已存在则先暂存未提交改动再拉取：git -C repo stash push -u -m "pre-pull-pm" 2>/dev/null || true；git -C repo pull --rebase；git -C repo stash pop 2>/dev/null || true。
 - 开始前读取：cloud_config.json、templates/automation_template.json、config/filter_rules.json、templates/disclaimer.txt。
+- 凭据加载：先执行 `. scripts/load_github_env.sh` 读取 GITHUB_TOKEN / GITHUB_REPO / GITHUB_BRANCH（来自任务私有环境变量或仓库外用户级私有配置 ~/.config/hotspot-news.env）；本仓库为 Public，严禁把 token 明文写入仓库内任何文件（含 cloud_config.json、prompt、.env）。
 - 2026-12-29 已用手机「公众号助手」APP 验证：自定义主题「新闻热点」排版完整有效；微信电脑网页版后台显示不全不是故障，严禁据此改用 neon/magma 等系统主题或反复重推。
 - 时段槽位：morning（早报，每日 07:00，目录后缀 -am，锚点今日 07:00:00，窗口 24 小时）；与 evening（晚报，每日 20:00，目录后缀 -pm）共用同一套去重指纹库，互不覆盖。
 
@@ -49,13 +50,13 @@
 - 备选：若云端环境提供了 CODEBUDDY_MCP_CONFIG，可按相同语义执行 python scripts/yanxu_mcp.py compose_article ... 与 publish_article ...（脚本会自动动态注入 theme_id 与 append_profile=0），不要同时走两条链路导致重复推送。
 
 【步骤6：同步落地页到 GitHub Pages】
-- 若云端环境存在 GITHUB_TOKEN 与 GITHUB_REPO（GITHUB_REPO=shanghuayi/daily-hotspot，GITHUB_BRANCH 默认 main），执行：python scripts/publish_landing.py --date "<今日>-pm"；脚本把本地 landing/<今日>-pm/index.html 与 landing/index.html 上传至仓库根目录 <今日>-pm/index.html 与 index.html（配合 GitHub Pages 的 main/(root) 发布源），并输出 READ_MORE_URL。
+- 若 `. scripts/load_github_env.sh` 输出 GITHUB_ENV_READY（凭据已由任务私有配置注入，GITHUB_REPO=shanghuayi/daily-hotspot，GITHUB_BRANCH 默认 main），执行：. scripts/load_github_env.sh && python scripts/publish_landing.py --date "<今日>-pm"；脚本把本地 landing/<今日>-pm/index.html 与 landing/index.html 上传至仓库根目录 <今日>-pm/index.html 与 index.html（配合 GitHub Pages 的 main/(root) 发布源），并输出 READ_MORE_URL。
 - 若云端未提供 GITHUB_TOKEN，不要因此中断草稿推送，也不要编造上传成功；在摘要中明确提示「今日晚报落地页仅生成于云端会话，GitHub Pages 未同步，群发前需手动同步或在云端配置 GitHub 连接器/PAT；跨会话去重基准依赖远端归档，未同步时仅保证本会话内不重复」。本步骤失败不影响步骤 5 的草稿箱推送。
 - 当日晚报「阅读原文」完整地址为 cloud_config.json 的 pages_base_url + "/<今日>-pm/"，不得固定指向根目录，也不得与早报 <今日>-am/ 串台。
 
 【步骤6b：写入已发布指纹】
 - python scripts/dedup_hotspots.py --record "output/<今日>-pm/article_data.json" --slot evening
-- 将本次定稿的条目写入 config/published_fingerprints.json（滚动保留 72 小时），供次日 07:00 早报及后续两天去重比对。
+- 将本次定稿的条目写入 config/published_fingerprints.json（滚动保留 72 小时），并在凭据就绪时自动通过 GitHub Contents API 同步至远端同路径，供次日 07:00 早报及后续两天、跨云端会话去重比对。
 
 【步骤7：通知与摘要】
 - 通知文本：「【每日热点晚报】{date} 的 TOP10 文章已生成并推送至公众号草稿箱，请登录公众号后台确认后群发。」提醒用手机「公众号助手」APP 预览核对版式。

@@ -18,6 +18,7 @@ import argparse
 import base64
 import html
 import json
+import os
 import re
 import urllib.error
 import urllib.request
@@ -140,6 +141,34 @@ def github_get(path: str, owner: str, repo: str, branch: str, token: str = ""):
         return None
     except (urllib.error.HTTPError, urllib.error.URLError, ValueError):
         return None
+
+
+def github_put(path: str, content: bytes, owner: str, repo: str, branch: str, token: str, message: str):
+    """Put a file into the repo via Contents API; credential only in header, never logged."""
+    url = f"https://api.github.com/repos/{owner}/{repo}/contents/{path}"
+    headers = {
+        "Accept": "application/vnd.github+json",
+        "User-Agent": "daily-hotspot-dedup/2.1",
+        "Authorization": f"Bearer {token}",
+        "Content-Type": "application/json",
+    }
+    sha = ""
+    try:
+        with urllib.request.urlopen(urllib.request.Request(url + f"?ref={branch}", headers=headers), timeout=20) as r:
+            sha = json.loads(r.read().decode("utf-8", "ignore")).get("sha", "")
+    except urllib.error.HTTPError as e:
+        if e.code != 404:
+            raise
+    body = {
+        "message": message,
+        "content": base64.b64encode(content).decode("ascii"),
+        "branch": branch,
+    }
+    if sha:
+        body["sha"] = sha
+    req = urllib.request.Request(url, data=json.dumps(body).encode("utf-8"), headers=headers, method="PUT")
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return r.status
 
 
 def load_history(root: Path, ref: datetime, hours: int, cfg: dict, token: str = "") -> tuple:
@@ -281,8 +310,30 @@ def record(article_path: Path, slot: str, root: Path, hours: int = 72):
     obj["updated_at"] = published_at
     obj["items"] = items
     fp_path.parent.mkdir(parents=True, exist_ok=True)
-    fp_path.write_text(json.dumps(obj, ensure_ascii=False, indent=2), encoding="utf-8")
+    fp_bytes = json.dumps(obj, ensure_ascii=False, indent=2).encode("utf-8")
+    fp_path.write_bytes(fp_bytes)
     print(f"OK: {fp_path} | recorded={len(data.get('items', []))} | retained={len(items)}")
+
+    # 同步指纹库到远端，供后续云端会话（全新沙箱）读取 48h 去重基准
+    token = os.environ.get("GITHUB_TOKEN", "").strip()
+    cfg = json.loads((root / "cloud_config.json").read_text(encoding="utf-8")) if (root / "cloud_config.json").is_file() else {}
+    dedup_cfg = cfg.get("dedup", {})
+    repo_env = os.environ.get("GITHUB_REPO", "").strip()
+    if repo_env and "/" in repo_env:
+        owner, repo = repo_env.split("/", 1)
+    else:
+        owner = dedup_cfg.get("github_owner", "shanghuayi")
+        repo = dedup_cfg.get("github_repo", "daily-hotspot")
+    branch = os.environ.get("GITHUB_BRANCH", "main").strip() or "main"
+    if token and owner and repo:
+        try:
+            github_put("config/published_fingerprints.json", fp_bytes, owner, repo, branch, token,
+                       f"chore(dedup): update fingerprints for {title} ({slot})")
+            print(f"OK: remote fingerprints synced -> {owner}/{repo}:{branch}")
+        except Exception as e:
+            print(f"WARNING: 远端指纹同步失败（本地已写入）: {type(e).__name__}")
+    else:
+        print("WARNING: 未注入 GITHUB_TOKEN，指纹仅写入本地；跨会话去重基准依赖远端落地页")
 
 
 def main():

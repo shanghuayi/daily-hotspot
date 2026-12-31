@@ -3,6 +3,19 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# 加载 GitHub 凭据（优先环境变量，其次仓库外私有配置）
+if [ -f scripts/load_github_env.sh ]; then
+  . scripts/load_github_env.sh || true
+fi
+
+# 未配置提交身份时沿用仓库最近一次提交作者，避免新沙箱 commit 失败
+if [ -z "$(git config user.name)" ]; then
+  git config user.name "$(git log -1 --format=%an)"
+fi
+if [ -z "$(git config user.email)" ]; then
+  git config user.email "$(git log -1 --format=%ae)"
+fi
+
 git add -A
 
 if git diff --cached --quiet; then

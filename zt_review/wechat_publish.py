@@ -10,6 +10,7 @@ import argparse
 import io
 import json
 import os
+import re
 import sys
 import time
 import urllib.parse
@@ -19,6 +20,8 @@ API = "https://api.weixin.qq.com"
 
 REQUIRED_MARKERS = ["第一步：大盘位置", "第二步：市场情绪", "第三步：个股分析", "重要声明", "数据来源"]
 FORBIDDEN_MARKERS = ["【待补"]
+DIVIDER_TEXT = "-" * 30
+DIVIDER_COUNT = 4
 
 
 def http_json(url, params=None, payload=None, files=None, timeout=30):
@@ -112,6 +115,15 @@ def validate_html(doc):
         leftover.append(f"h2标题数={doc.count('<h2')}(应为3)")
     if "<strong>" not in doc:
         leftover.append("缺少加粗标签")
+    dcount = doc.count(DIVIDER_TEXT)
+    if dcount != DIVIDER_COUNT:
+        leftover.append(f"分隔符数={dcount}(应为{DIVIDER_COUNT})")
+    # 声明块三行（标题 + 两条序号）均需加粗
+    m = re.search(r"background:#f6f6f6.*?</section>", doc, re.S)
+    if not m:
+        missing.append("声明框")
+    elif m.group(0).count("font-weight:bold") != 3:
+        leftover.append(f"声明加粗行数={m.group(0).count('font-weight:bold')}(应为3)")
     return missing, leftover
 
 

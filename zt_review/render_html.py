@@ -11,12 +11,14 @@
   6) 分隔线
   7) 「第三步：个股分析(...)」h2 红边标题 + 正文段落（标签加粗）
   8) 分隔线（第 4 条）
-  9) 文末来源说明（小字灰，文章最后一行）
+  9) 文末来源说明（小字灰，文章最后一行，仅列来源名称）
+  10) 来源明细以 HTML 注释留痕（正文不展示），同时写入 sources_YYYYMMDD.json 便于回溯
 step1/step2/step3 为纯文本，段落之间用换行分隔；若首行已带「第X步：」则直接用作标题，否则按固定标题补齐。
 """
 import argparse
 import html
 import json
+import os
 import re
 
 STEP_TITLES = {
@@ -29,8 +31,40 @@ DECLARE_ITEMS = [
     "1.本文仅为个人的复盘记录，不构成任何投资建议，不推荐个股，不提供买卖时机与价格判断。",
     "2.文中标的仅用于个人分析，不代表未来走势。股市有风险，投资需谨慎。",
 ]
-DEFAULT_FOOTER = ("数据来源：腾讯财经（指数/行情/资金流向）、东方财富涨停池（涨停/跌停/炸板，沪深A股口径）、"
-                  "新浪财经（历史日线）；涨跌家数为沪深A股口径（不含北交所）。仅个人复盘记录，不构成投资建议。")
+DEFAULT_FOOTER = "数据来源：腾讯财经、新浪、东方财富、上交所、深交所、通达信"
+# 正文只展示上面一行来源名称；明细不展示，以 HTML 注释留痕并写入 sources_YYYYMMDD.json，便于回溯
+SOURCES_DETAIL_DEFAULT = [
+    {"item": "指数点位与涨跌幅（沪指/深成指/创业板指）", "source": "腾讯财经",
+     "detail": "qt.gtimg.cn 指数行情 sh000001/sz399001/sz399006，取现价、涨跌幅", "role": "主采集"},
+    {"item": "两市成交额及较上一日放量/缩量", "source": "腾讯财经",
+     "detail": "qt.gtimg.cn 指数行情成交额字段（沪市+深市，万元→亿元）；上一交易日成交额取 amount_history.json", "role": "主采集，口径与上交所/深交所公布数据交叉核对"},
+    {"item": "涨跌家数、平盘、下跌占比、大面股（跌幅>7%）、在交易股票数", "source": "腾讯财经",
+     "detail": "qt.gtimg.cn 沪深A股逐股行情（含科创板、创业板，不含北交所），按涨跌额符号判定", "role": "主采集，与通达信沪深A股统计交叉核对"},
+    {"item": "交易日判定与上一交易日", "source": "新浪", "detail": "指数日K线最近交易日（sh000001）", "role": "主采集"},
+    {"item": "涨停/跌停/炸板家数、炸板率、连板数、连板梯队、主线板块、封板时间、封单金额、换手等", "source": "东方财富",
+     "detail": "push2ex.eastmoney.com 涨停池/跌停池/炸板池接口，date=YYYYMMDD 沪深A股口径", "role": "主采集"},
+    {"item": "连板晋级率、首板晋级率、昨日涨停今日平均涨幅", "source": "东方财富 + 腾讯财经",
+     "detail": "东方财富昨日涨停池（前交易日）+ 腾讯财经当日行情涨跌幅", "role": "主采集"},
+    {"item": "个股日线（前15日箱体、前20日均量、前20日涨幅）", "source": "新浪",
+     "detail": "quotes.sina.cn 日K接口（scale=240，180根）", "role": "主采集（选股形态计算）"},
+    {"item": "个股资金流（超大单/大单/主力净额）", "source": "新浪",
+     "detail": "vip.stock.finance.sina.com.cn MoneyFlow 接口（r0/r1/netamount）", "role": "主采集"},
+    {"item": "市场成交额与交易日历复核", "source": "上交所、深交所",
+     "detail": "沪深交易所公布的成交额与交易日作为口径基准", "role": "交叉核对"},
+    {"item": "涨跌家数口径复核", "source": "通达信",
+     "detail": "通达信沪深A股涨跌家数统计作为口径基准", "role": "交叉核对"},
+]
+
+
+def source_comment(detail):
+    """正文不展示的来源明细，以 HTML 注释留痕（便于回溯，不影响微信排版）"""
+    if not detail:
+        return ""
+    lines = ["<!-- 数据来源明细（仅留痕，不在正文展示）"]
+    for i, s in enumerate(detail, 1):
+        lines.append(f"{i}. {s.get('item')} | 来源：{s.get('source')} | {s.get('detail')} | {s.get('role')}")
+    lines.append("-->")
+    return "\n".join(lines)
 
 P_STYLE = "margin:0 0 12px;font-size:15px;line-height:1.8;color:#333;"
 H2_STYLE = ("font-size:18px;font-weight:bold;color:#1a1a1a;border-left:4px solid #c0392b;"
@@ -85,6 +119,7 @@ def render_step(key, text, bold_label=False):
 
 def build_html(draft):
     footer = draft.get("footer") or DEFAULT_FOOTER
+    detail = draft.get("sources_detail") or SOURCES_DETAIL_DEFAULT
     parts = [
         '<section style="font-size:15px;line-height:1.8;color:#333;">',
         render_declare(),
@@ -96,6 +131,7 @@ def build_html(draft):
         render_step("step3", draft.get("step3"), bold_label=True),
         divider(),
         '<p style="margin:10px 0 0;font-size:12px;line-height:1.7;color:#999;">' + esc(footer) + "</p>",
+        source_comment(detail),
         "</section>",
     ]
     return "\n".join(parts)
@@ -105,13 +141,21 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--draft", required=True)
     ap.add_argument("--output", required=True)
+    ap.add_argument("--sources-out", default=None, help="来源明细留痕文件，默认写到输出目录 sources_YYYYMMDD.json")
     args = ap.parse_args()
     d = json.load(open(args.draft, encoding="utf-8"))
     doc = build_html(d)
     with open(args.output, "w", encoding="utf-8") as f:
         f.write(doc)
+    detail = d.get("sources_detail") or SOURCES_DETAIL_DEFAULT
+    src_path = args.sources_out or os.path.join(
+        os.path.dirname(os.path.abspath(args.output)), f"sources_{d.get('date') or 'unknown'}.json")
+    with open(src_path, "w", encoding="utf-8") as f:
+        json.dump({"date": d.get("date"), "footer": d.get("footer") or DEFAULT_FOOTER,
+                   "detail": detail}, f, ensure_ascii=False, indent=2)
     print(json.dumps({"ok": True, "title": d.get("title"), "html_chars": len(doc),
-                      "dividers": doc.count(DIVIDER_TEXT), "output": args.output}, ensure_ascii=False))
+                      "dividers": doc.count(DIVIDER_TEXT), "output": args.output,
+                      "sources_out": src_path}, ensure_ascii=False))
 
 
 if __name__ == "__main__":

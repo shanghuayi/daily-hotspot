@@ -19,6 +19,7 @@ import urllib.request
 API = "https://api.weixin.qq.com"
 
 REQUIRED_MARKERS = ["第一步：大盘位置", "第二步：市场情绪", "第三步：个股分析", "重要声明", "数据来源"]
+SOURCE_KEYWORDS = ["腾讯财经", "新浪", "东方财富", "上交所", "深交所", "通达信"]
 FORBIDDEN_MARKERS = ["【待补"]
 DIVIDER_TEXT = "-" * 30
 DIVIDER_COUNT = 4
@@ -107,19 +108,27 @@ def make_cover_png(title):
 
 
 def validate_html(doc):
-    missing = [m for m in REQUIRED_MARKERS if m not in doc]
-    leftover = [m for m in FORBIDDEN_MARKERS if m in doc]
-    if "http://" in doc or "https://" in doc:
+    # HTML 注释仅作来源明细留痕，不参与展示与校验（微信回读也可能去除注释）
+    visible = re.sub(r"<!--.*?-->", "", doc, flags=re.S)
+    missing = [m for m in REQUIRED_MARKERS if m not in visible]
+    leftover = [m for m in FORBIDDEN_MARKERS if m in visible]
+    if "http://" in visible or "https://" in visible:
         leftover.append("http链接")
-    if doc.count("<h2") < 3:
-        leftover.append(f"h2标题数={doc.count('<h2')}(应为3)")
-    if "<strong>" not in doc:
+    if visible.count("<h2") < 3:
+        leftover.append(f"h2标题数={visible.count('<h2')}(应为3)")
+    if "<strong>" not in visible:
         leftover.append("缺少加粗标签")
-    dcount = doc.count(DIVIDER_TEXT)
+    dcount = visible.count(DIVIDER_TEXT)
     if dcount != DIVIDER_COUNT:
         leftover.append(f"分隔符数={dcount}(应为{DIVIDER_COUNT})")
+    # 文末来源行固定为简短来源名单，六个来源须齐全
+    for kw in SOURCE_KEYWORDS:
+        if kw not in visible:
+            missing.append(f"来源行缺「{kw}」")
+    if visible.count("数据来源：") != 1:
+        leftover.append(f"数据来源出现 {visible.count('数据来源：')} 次(应为1)")
     # 声明块三行（标题 + 两条序号）均需加粗
-    m = re.search(r"background:#f6f6f6.*?</section>", doc, re.S)
+    m = re.search(r"background:#f6f6f6.*?</section>", visible, re.S)
     if not m:
         missing.append("声明框")
     elif m.group(0).count("font-weight:bold") != 3:

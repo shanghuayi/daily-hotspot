@@ -6,6 +6,8 @@ import datetime as dt
 import json
 import os
 
+from render_html import DEFAULT_FOOTER, SOURCES_DETAIL_DEFAULT
+
 
 def date_cn(d):
     o = dt.datetime.strptime(d, "%Y%m%d")
@@ -82,6 +84,8 @@ def build(market, selected):
         "selected": selected,
         "declare": "⚠️ 重要声明：\n1.本文仅为个人的复盘记录，不构成任何投资建议，不推荐个股，不提供买卖时机与价格判断。\n2.文中标的仅用于个人分析，不代表未来走势。股市有风险，投资需谨慎。",
         "sectors": market["sectors"][:6],
+        "footer": DEFAULT_FOOTER,
+        "sources_detail": SOURCES_DETAIL_DEFAULT,
     }
 
 
